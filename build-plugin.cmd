@@ -2,7 +2,7 @@
 setlocal
 
 if "%~1"=="" (
-    echo Usage: build-plugin.cmd ^<path-to-PluginSDK-SDK-0.4.0^> [output-directory]
+    echo Usage: build-plugin.cmd ^<path-to-PluginSDK-SDK-0.5.0^> [output-directory]
     exit /b 2
 )
 
