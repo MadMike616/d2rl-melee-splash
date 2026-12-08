@@ -222,14 +222,14 @@ constexpr auto PreCriticalContextExpected = std::to_array<std::uint8_t>({
 });
 constexpr auto PreEvent3ContextExpected = std::to_array<std::uint8_t>({
     0x48,0x8B,0x4C,0x24,0x68,0x4C,0x8B,0xCE,0x4D,0x8B,0xC4,0x48,0x89,0x7C,0x24,
-    0x20,0xBA,0x03,0x00,0x00,0x00,0xE8,0xCD,0x09,0x00,0x00,0x44,0x0F,0xB6,0x97,
+    0x20,0xBA,0x03,0x00,0x00,0x00,0x90,0x90,0x90,0x90,0x90,0x44,0x0F,0xB6,0x97,
     0x49,0x01,0x00,0x00,
 });
 constexpr auto PreCriticalCallExpected = std::to_array<std::uint8_t>({
     0xE8,0x5F,0x14,0x00,0x00,
 });
 constexpr auto PreEvent3CallExpected = std::to_array<std::uint8_t>({
-    0xE8,0xCD,0x09,0x00,0x00,
+    0x90,0x90,0x90,0x90,0x90,
 });
 constexpr auto PreConversionExpected = std::to_array<std::uint8_t>({
     0x44,0x0F,0xB6,0x97,0x49,0x01,0x00,0x00,
@@ -507,6 +507,7 @@ struct CollectionContext {
     UnitIdentity attacker{};
     UnitIdentity primary{};
     std::vector<UnitIdentity>* targets{};
+    SecondaryTargetHints targetHints{};
     bool failed{};
 };
 
@@ -1167,7 +1168,8 @@ auto CollectAreaCandidate(void* nativeContext, void* candidate) noexcept
             *collection->targets,
             candidateId,
             collection->attacker,
-            collection->primary)) {
+            collection->primary,
+            &collection->targetHints)) {
             RejectedTargets.fetch_add(1, std::memory_order_relaxed);
             return 0;
         }
@@ -1515,7 +1517,9 @@ std::int32_t __fastcall HookPreEvent3(
             frame->candidate = false;
         }
     }
-    return ApplyDamageEvent(game, event, defender, attacker, damage);
+    // This site is five NOPs in the qualified 1.4.1 profile. Capture only;
+    // replaying the old event call would restore duplicate item effects.
+    return 0;
 }
 
 void __fastcall HookAllocate(
@@ -2224,7 +2228,7 @@ constexpr D2RL::PluginInfo Info{
     .abiVersion = D2RL_PLUGIN_ABI_VERSION,
     .id = "d2rl-melee-splash",
     .name = "Melee Splash",
-    .version = "1.4.2",
+    .version = "1.4.5",
     .author = "MadMike",
     .description = "Adds configurable melee splash damage to nearby monsters.",
     .flags = D2RL::PluginFlags::Server

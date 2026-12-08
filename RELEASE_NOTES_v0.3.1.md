@@ -35,4 +35,3 @@ Requires Windows x64 and D2RLoader with Plugin ABI 4 support. Put `d2rl-melee-sp
 ## SHA-256
 
 `6DC7AE662FD7CCB2CA3662E59CDA32A32A8C42D3EE65277300287B72BC5B100B`
-

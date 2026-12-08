@@ -897,7 +897,8 @@ constexpr std::string_view DefaultConfig =
 		"# Optional examples (uncomment to use):\n"
 		"# Whirlwind = 8\n"
 		"# Bash = 8\n"
-		"# Numeric skill IDs also work, for example 151 = 8\n";
+		"# Numeric skill IDs also work, for example 151 = 8\n"
+        "\n[iht]\nexclude = false\n";
 
 auto Install(const D2RL::PluginContext& context) -> FirstRunResult {
 	const auto paths = FindModPaths(&context);

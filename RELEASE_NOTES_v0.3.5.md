@@ -20,4 +20,3 @@ On first launch, the installer backs up and edits the required mod data files. I
 Asset: `d2rl-melee-splash.dll`
 
 SHA-256: `CDD77F1E7658ADA77AE83EDC03EE864992392600E0564F7023764DF9D8D69AA3`
-

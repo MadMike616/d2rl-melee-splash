@@ -1,7 +1,6 @@
-# v1.4.2
+# Melee Splash 1.4.5
 
-- Successful first-run file setup now records a completion token in the plugin TOML and is skipped on later launches.
-- Existing installations and user settings are preserved; unsuccessful setup can be retried.
-- Older Melee Splash installation tokens are upgraded after validating the existing data.
-- Removed startup settings and stat-ID dumps from the log.
-- Installation now handles reordered data columns by name and reports missing populated columns before writing incomplete rows.
+- Restore melee splash with D2RLoader 1.4.1's native event changes.
+- Preserve the loader's duplicate-proc fix and existing splash rules.
+
+Windows x64; D2RLoader 1.4.1-beta, Plugin ABI 5. Preserve existing configuration and user data when updating.

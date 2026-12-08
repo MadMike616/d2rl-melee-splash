@@ -6,11 +6,11 @@
 |---|---|
 | Plugin name | Melee Splash |
 | Plugin ID | d2rl-melee-splash |
-| Release version | 1.4.2 |
-| Inventory updated | 2026-11-27 |
-| Source revision | v1.4.2 release source |
-| D2R build(s) audited | D2R 3.4.95032 with D2RLoader 1.3.1-beta (v1.3.9 gameplay baseline; v1.4.0 source audited) |
-| D2RLoader SDK / Plugin ABI | PluginSDK 0.4.0 / Plugin ABI 4 |
+| Release version | 1.4.5 |
+| Inventory updated | 2026-12-08 |
+| Source revision | Release runtime/config SHA-256 75c6492c5118d3adc3a5a9b2fe7fc6e174041890ab373963ff09396671c0fb3e |
+| D2R build(s) audited | D2R 3.4.95032 / loader-Core 1.4.1 read-only code capture; live feature retest pending |
+| D2RLoader SDK / Plugin ABI | SDK 0.5.0, ABI 5 |
 | Audit status | Partial |
 
 ## Scope and method
@@ -36,7 +36,7 @@ All addresses are RVAs relative to the D2R executable module base and are writte
 | H-13 | Inline | Player position-skill input | RVA 0x4FDB40 | InstallInlineHook to HookPlayerSkillPositionInput | PlayerSkillPositionInputExpected and active-skill layout witness at RVA 0x33DBA0 checked before mutation | src/plugin.cpp — ValidateOwnedSites / InstallHooks | Resolves skill identity for whitelist and per-skill settings. Native game routine, not a Win32 input hook. |
 | H-14 | Inline | Player unit-skill input | RVA 0x4F8DE0 | InstallInlineHook to HookPlayerSkillUnitInput | PlayerSkillUnitInputExpected and active-skill layout witness at RVA 0x33DBA0 checked before mutation | src/plugin.cpp — ValidateOwnedSites / InstallHooks | Resolves skill identity for whitelist and per-skill settings. Native game routine, not a Win32 input hook. |
 | H-15 | CALL | Pre-critical damage capture | RVA 0x44C2AC | PatchBytes writes rel32 CALL to relay slot 0 | PreCriticalContextExpected and PreCriticalCallExpected checked before mutation | src/plugin.cpp — ValidateOwnedSites / InstallHooks / PatchCallToRelay | Installed when plugin is enabled. |
-| H-16 | CALL | Pre-Event3 capture | RVA 0x44CB9E | PatchBytes writes rel32 CALL to relay slot 1 | PreEvent3ContextExpected and PreEvent3CallExpected checked before mutation | src/plugin.cpp — ValidateOwnedSites / InstallHooks / PatchCallToRelay | Installed when plugin is enabled. |
+| H-16 | CALL | Pre-Event3 capture | RVA 0x44CB9E | PatchBytes writes rel32 CALL to relay slot 1 | Complete surrounding context and five loader NOPs checked before mutation; observer returns without replaying the removed event | src/plugin.cpp — ValidateOwnedSites / InstallHooks / PatchCallToRelay | Installed when plugin is enabled. |
 | H-17 | CALL | Pre-conversion capture | RVA 0x44CBA3 | PatchBytes writes rel32 CALL to MeleeSplashPreConversionRelay | PreConversionExpected context checked before mutation; patch extent is 8 bytes | src/plugin.cpp / src/pre_conversion.asm — ValidateExtensionSites / InstallHooks | Conditional: physical conversion is enabled by default settings, or a skill override requests weapon-source capture. Relay preserves state and replays the displaced MOVZX. |
 | H-18 | CALL | Elemental source roll 1 | RVA 0x44C611 | PatchBytes writes rel32 CALL to HookSourceRoll relay | SourceRollContexts[0] checked before mutation | src/plugin.cpp — ValidateExtensionSites / InstallHooks / SourceRollCalls | Conditional: a skill override requests weapon-source-only capture. |
 | H-19 | CALL | Elemental source roll 2 | RVA 0x44C679 | PatchBytes writes rel32 CALL to HookSourceRoll relay | SourceRollContexts[1] checked before mutation | src/plugin.cpp — ValidateExtensionSites / InstallHooks / SourceRollCalls | Conditional: a skill override requests weapon-source-only capture. |
@@ -55,3 +55,12 @@ All addresses are RVAs relative to the D2R executable module base and are writte
 The active skill layout and direct melee fill context are validation sites. The stat lookup also checks native accessor and linker bytes before reading loaded tables. The source contains no vtable hooks or OS input/message hooks. The user verified combat with a moved stat and combat logging disabled in v1.3.9. Version 1.4.0 has not been retested in-game.
 
 Release 1.4.2 source review: TOML installation completion and configuration mirroring add no native hook, patch, vtable, or OS input-hook targets. Hook-site changes since the previous release: none. Startup completion was checked in the testing environment; the existing native validation limits above still apply.
+
+2026-12-06 optimization refresh: Uses collection-local membership hints to avoid most repeated target-list scans, retaining exact collision checks and target order. The interception-site table and native byte-contract sources were compared with the baseline and are unchanged. SDK 0.5.0 / ABI 5 retained by user decision. Live testing is pending.
+
+ABI 5 migration (2026-12-06): source-owned hook sites and expected-byte witnesses are retained from this plugin's own baseline. Rebuilt for D2RLoader 1.4.0-beta. Existing audit limitations remain; in-game verification is pending.
+
+2026-12-07 loader 1.4.1 repair: Pre-Event3 capture at RVA 0x44CB9E now admits the loader's five NOPs. Captures normalized damage without calling the removed native event, preserving the loader's duplicate-proc fix. Remaining hook sites unchanged. In-game feature/lifecycle checks remain pending. Historical audit notes above describe their stated baseline, not new runtime validation.
+
+
+Release preparation 2026-12-08: verified against the authoritative repaired source. Native profiles, assembly adapters, interception addresses and expected byte contracts are unchanged. Only the normal-probability Release build is distributed.

@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
 #include <charconv>
 #include <cctype>
 #include <cstdint>
@@ -512,16 +513,39 @@ inline bool MatchesLegacyEvent20Suppression(
 }
 
 
+// Collection-local negative membership filter. Collisions still use the exact
+// identity search; the bits are set only after a successful vector append.
+// Start with an empty target vector and a fresh filter for each enumeration.
+struct SecondaryTargetHints {
+	std::array<std::uint64_t, 4> bits{};
+	std::size_t Index(UnitIdentity value) const noexcept {
+		const auto mixed = value.guid * UINT32_C(0x9E3779B1)
+			^ (value.guid >> 16) ^ static_cast<std::uint32_t>(value.type);
+		return mixed & 255U;
+	}
+	bool MayContain(UnitIdentity value) const noexcept {
+		const auto index = Index(value);
+		return (bits[index / 64] & (UINT64_C(1) << (index % 64))) != 0;
+	}
+	void Record(UnitIdentity value) noexcept {
+		const auto index = Index(value);
+		bits[index / 64] |= UINT64_C(1) << (index % 64);
+	}
+};
+
 inline bool AppendUniqueSecondaryTarget(
 		std::vector<UnitIdentity>& targets,
 		UnitIdentity candidate,
 		UnitIdentity attacker,
-		UnitIdentity primary) {
+		UnitIdentity primary,
+		SecondaryTargetHints* hints = nullptr) {
 	if (candidate == attacker || candidate == primary
-			|| std::find(targets.begin(), targets.end(), candidate) != targets.end()) {
+			|| ((!hints || hints->MayContain(candidate))
+				&& std::find(targets.begin(), targets.end(), candidate) != targets.end())) {
 		return false;
 	}
 	targets.emplace_back(candidate);
+	if (hints) hints->Record(candidate);
 	return true;
 }
 

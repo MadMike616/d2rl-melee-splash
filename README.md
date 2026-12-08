@@ -1,5 +1,7 @@
 # D2R Melee Splash
 
+Current release: **1.4.5**. Windows x64; **D2RLoader 1.4.1-beta / Plugin ABI 5**. Built with PluginSDK 0.5.0, pinned to `8d6bf3633554800f0f870d9ae84fc1935ce223a3`. Existing native byte/layout validation remains enabled.
+
 D2RLoader plugin that adds configurable melee splash damage to Diablo II: Resurrected. The `meleesplash` item stat is additive: values on charms and equipped items sum together, up to a total of 1000%.
 
 ## What it does
@@ -16,8 +18,8 @@ D2RLoader plugin that adds configurable melee splash damage to Diablo II: Resurr
 Download the DLL from [GitHub Releases](https://github.com/MadMike616/d2rl-melee-splash/releases).
 The install steps below apply to v1.4.0 and later.
 
-You need D2RLoader with Plugin ABI 4 support and an unpacked, writable mod.
-Melee Splash v1.3.9 was tested with D2R 3.4.95032 and D2RLoader 1.3.1-beta.
+You need D2RLoader with Plugin ABI 5 support and an unpacked, writable mod.
+Melee Splash v1.3.9 was tested with D2R 3.4.95032 and D2RLoader 1.4.1-beta.
 In the standard layout, the mod's loose data is under
 `mods/<ModName>/<ModName>.mpq/data/`, where `<ModName>.mpq` is a directory.
 
@@ -126,7 +128,7 @@ and compatibility warnings.
 
 ## Build
 
-Use D2RLoader PluginSDK 0.4.0 / Plugin ABI 4, Windows x64, and an x64 Visual Studio Developer Command Prompt. Run `build-plugin.cmd <path-to-PluginSDK-SDK-0.4.0>` from the repository; it builds with MSVC Release optimization (`/O2 /Ob2 /DNDEBUG`), the static release runtime (`/MT`), and linker optimizations, without debug information. Pass an optional output directory after the SDK path; otherwise build output goes under the system temporary directory. The SDK is available from the [official PluginSDK repository](https://github.com/D2RLoader/PluginSDK).
+Use D2RLoader PluginSDK 0.5.0 / Plugin ABI 5, Windows x64, and an x64 Visual Studio Developer Command Prompt. Run `build-plugin.cmd <path-to-PluginSDK-SDK-0.4.0>` from the repository; it builds with MSVC Release optimization (`/O2 /Ob2 /DNDEBUG`), the static release runtime (`/MT`), and linker optimizations, without debug information. Pass an optional output directory after the SDK path; otherwise build output goes under the system temporary directory. The SDK is available from the [official PluginSDK repository](https://github.com/D2RLoader/PluginSDK).
 
 ## Third-party source
 
@@ -140,3 +142,12 @@ After successful first-run setup, the plugin records a completion token in its T
 An existing legacy completion marker is validated and upgraded once. The token also preserves the installed splash stat ID.
 
 To rerun setup intentionally, close the game and set `complete = false` in the relevant token section (`[installation]` by default).
+
+
+## Testing update 1.4.3
+
+Uses collection-local membership hints to avoid most repeated target-list scans, retaining exact collision checks and target order. Built with the documented SDK 0.5.0 / Plugin ABI 5 interface. Native hook targets and expected-byte witnesses are unchanged. In-game verification is pending.
+
+## Optional redistribution credit
+
+If you redistribute this plugin or a modified version, credit to **MadMike** in your README or release description is appreciated. This credit is optional under the MIT License and is not an additional license condition. MIT's copyright and license notice requirements still apply.

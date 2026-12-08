@@ -10,20 +10,21 @@ IDR_MELEESPLASH_ITEM_MODIFIER_STRING RCDATA "assets/install/item-modifier-melee-
 IDR_MELEESPLASH_AFFIX_NAME_STRING RCDATA "assets/install/item-nameaffix-splashing.json"
 
 1 VERSIONINFO
-FILEVERSION 1,4,2,0
-PRODUCTVERSION 1,4,2,0
+FILEVERSION 1,4,5,0
+PRODUCTVERSION 1,4,5,0
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
     BLOCK "040904B0"
     BEGIN
       VALUE "CompanyName", "MadMike"
+      VALUE "Author", "MadMike"
       VALUE "FileDescription", "Melee splash damage for D2RLoader"
-      VALUE "FileVersion", "1.4.2"
+      VALUE "FileVersion", "1.4.5"
       VALUE "InternalName", "d2rl-melee-splash"
       VALUE "OriginalFilename", "d2rl-melee-splash.dll"
       VALUE "ProductName", "Melee Splash"
-      VALUE "ProductVersion", "1.4.2"
+      VALUE "ProductVersion", "1.4.5"
     END
   END
   BLOCK "VarFileInfo"
