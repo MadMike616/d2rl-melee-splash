@@ -5,6 +5,7 @@
 #include "melee_splash_gameplay.hpp"
 #include "melee_splash_installer.h"
 #include "melee_splash_stat_lookup.hpp"
+#include "melee_splash_version.h"
 
 #include <Windows.h>
 #include <intrin.h>
@@ -50,6 +51,7 @@ constexpr std::uint32_t SyntheticHitFlags = 0x00000020;
 constexpr std::uint16_t ResultSuccess = 0x0001;
 constexpr std::uint16_t ResultWillDie = 0x0002;
 constexpr std::uint16_t ResultGetHit = 0x0004;
+constexpr std::uint16_t ResultAvoidanceMask = 0x8380;
 
 constexpr std::size_t DamageSize = 0x180;
 constexpr std::size_t DamageHitFlagsOffset = 0x000;
@@ -113,6 +115,8 @@ constexpr std::uintptr_t ApplyDamageEventRva = 0x44D570;
 constexpr std::uintptr_t PreCriticalCallRva = 0x44C2AC;
 constexpr std::uintptr_t PreEvent3CallRva = 0x44CB9E;
 constexpr std::uintptr_t PreConversionRva = 0x44CBA3;
+constexpr std::uintptr_t QueuedMeleeBeforeDefenseRva = 0x44B6AC;
+constexpr std::uintptr_t QueuedMeleeContextRva = 0x44B65D;
 constexpr std::uintptr_t SourceRollRva = 0x4501E0;
 constexpr std::array<std::uintptr_t, 5> SourceRollCalls{
     0x44C611, 0x44C679, 0x44C6E1, 0x44C749, 0x44CA47};
@@ -124,7 +128,10 @@ constexpr std::uintptr_t DestroyDamageRva = 0x4496E0;
 constexpr std::uintptr_t EnumerateUnitsRva = 0x4398B0;
 constexpr std::uintptr_t CanDamageTargetRva = 0x48E060;
 constexpr std::uintptr_t GetRoomRva = 0x34B440;
-constexpr std::uintptr_t GetUsedSkillRva = 0x34B720;
+// 0x34B720 returns the first learned skill, not the executing skill.
+constexpr std::uintptr_t GetUsedSkillRva = 0x34BA40;
+constexpr std::uintptr_t UsedSkillListAccessorRva = 0x33E090;
+constexpr std::uintptr_t SkillIdLayoutWitnessRva = 0x33E080;
 constexpr std::uintptr_t ResolveActiveWeaponRva = 0x4242B0;
 constexpr std::uintptr_t GetDataContextFromUnitRva = 0x34A0E0;
 constexpr std::uintptr_t GetItemsRecordRva = 0x314110;
@@ -139,11 +146,6 @@ constexpr std::uintptr_t RollLimitedRandomRva = 0x153B00;
 constexpr std::uintptr_t GetWeaponMasteryChanceRva = 0x33D4F0;
 constexpr std::uintptr_t GetPathXRva = 0x341A20;
 constexpr std::uintptr_t GetPathYRva = 0x341A30;
-constexpr std::uintptr_t PlayerSkillPositionInputRva = 0x4FDB40;
-constexpr std::uintptr_t PlayerSkillUnitInputRva = 0x4F8DE0;
-constexpr std::uintptr_t ActiveSkillLayoutWitnessRva = 0x33DBA0;
-constexpr std::uint64_t RecentSkillInputLifetimeMs = 5000;
-constexpr std::size_t MaximumRecentSkillInputs = 128;
 
 constexpr std::uintptr_t DirectMeleeFillContextRva = 0x43009E;
 constexpr std::uintptr_t DirectMeleeFillReturnRva = 0x4300BB;
@@ -156,18 +158,19 @@ constexpr auto FillExpected = std::to_array<std::uint8_t>({
     0x40,0x56,0x57,0x41,0x54,0x48,0x81,0xEC,0x10,0x05,0x00,0x00,0x48,0x8B,0x05,
     0x85,0xF2,0x57,0x02,0x48,0x33,0xC4,0x48,0x89,0x84,0x24,0xD0,0x04,0x00,0x00,
 });
-constexpr auto PlayerSkillPositionInputExpected = std::to_array<std::uint8_t>({
-    0x48,0x89,0x5C,0x24,0x08,0x48,0x89,0x6C,0x24,0x10,0x48,0x89,0x74,0x24,0x18,
-    0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x83,0xEC,0x50,0x48,0x8B,
-    0xB4,0x24,0xA8,0x00,0x00,0x00,
+// Read-only witnesses: unit+0x100 is the skill list, whose +0x18 slot is
+// the executing skill. The list's +0x00 slot is only the first learned skill.
+constexpr auto GetUsedSkillExpected = std::to_array<std::uint8_t>({
+    0x40,0x53,0x48,0x83,0xEC,0x20,0x48,0x8B,0xD9,0x48,0x85,0xC9,0x75,0x13,
+    0x88,0x4C,0x24,0x30,0x48,0x8D,0x4C,0x24,0x30,0xE8,0x04,0xA6,0xFF,0xFF,
+    0x84,0xC0,0x74,0x01,0xCC,0x48,0x8B,0x8B,0x00,0x01,0x00,0x00,0x48,0x83,
+    0xC4,0x20,0x5B,0xE9,0x1E,0x26,0xFF,0xFF,
 });
-constexpr auto PlayerSkillUnitInputExpected = std::to_array<std::uint8_t>({
-    0x40,0x55,0x53,0x56,0x57,0x41,0x54,0x41,0x55,0x41,0x56,0x41,0x57,0x48,0x8D,
-    0xAC,0x24,0x28,0xFE,0xFF,0xFF,0x48,0x81,0xEC,0xD8,0x02,0x00,0x00,
+constexpr auto UsedSkillListAccessorExpected = std::to_array<std::uint8_t>({
+    0x48,0x85,0xC9,0x75,0x03,0x33,0xC0,0xC3,0x48,0x8B,0x41,0x18,0xC3,
 });
-constexpr auto ActiveSkillLayoutWitnessExpected = std::to_array<std::uint8_t>({
-    0x48,0x85,0xC9,0x74,0x0E,0x48,0x8B,0x01,0x66,0x83,0x38,0x00,0xB8,0xFF,0xFF,
-    0xFF,0xFF,0x75,0x03,0x8B,0x41,0x30,0xC3,0xCC,
+constexpr auto SkillIdLayoutWitnessExpected = std::to_array<std::uint8_t>({
+    0x48,0x85,0xC9,0x75,0x03,0x33,0xC0,0xC3,0x48,0x8B,0x01,0x0F,0xBF,0x00,0xC3,
 });
 constexpr auto DirectMeleeFillContextExpected = std::to_array<std::uint8_t>({
     0x4C,0x8D,0x4C,0x24,0x70,0xC6,0x44,0x24,0x28,0x80,0x4C,0x8B,0xC3,0x44,0x89,
@@ -231,6 +234,20 @@ constexpr auto PreCriticalCallExpected = std::to_array<std::uint8_t>({
 constexpr auto PreEvent3CallExpected = std::to_array<std::uint8_t>({
     0x90,0x90,0x90,0x90,0x90,
 });
+// The shared melee queue validates the hit, optionally fills offensive damage,
+// then calls CalculateTotalDamage. Capture prepared skills before that call,
+// while the packet still excludes the primary target's defenses.
+constexpr auto QueuedMeleeContextExpected = std::to_array<std::uint8_t>({
+    0xB8,0x80,0x83,0x00,0x00,0x66,0x85,0xC8,0x0F,0x85,0x8C,0x00,0x00,0x00,
+    0xF6,0xC1,0x01,0x0F,0x84,0x83,0x00,0x00,0x00,0xF6,0x03,0x02,0x48,0x89,
+    0x7C,0x24,0x50,0x75,0x22,0x0F,0xB6,0x44,0x24,0x70,0x4C,0x8B,0xCB,0x88,
+    0x44,0x24,0x28,0x4C,0x8B,0xC6,0x48,0x8B,0xD5,0xC7,0x44,0x24,0x20,0x00,
+    0x00,0x00,0x00,0x49,0x8B,0xCE,0xE8,0x90,0x09,0x00,0x00,0x4C,0x8B,0xCB,
+    0x4C,0x8B,0xC6,0x48,0x8B,0xD5,0x49,0x8B,0xCE,0xE8,0x5F,0x28,0x00,0x00,
+});
+constexpr auto QueuedMeleeBeforeDefenseExpected = std::to_array<std::uint8_t>({
+    0xE8,0x5F,0x28,0x00,0x00,
+});
 constexpr auto PreConversionExpected = std::to_array<std::uint8_t>({
     0x44,0x0F,0xB6,0x97,0x49,0x01,0x00,0x00,
     0x4C,0x8B,0xBC,0x24,0xE8,0x04,0x00,0x00,
@@ -287,11 +304,6 @@ using RollLimitedRandomFn = std::uint32_t(__fastcall*)(
 using GetWeaponMasteryChanceFn = std::int32_t(__fastcall*)(
     void*, void*, std::int32_t, std::int32_t) noexcept;
 using GetPathCoordinateFn = std::uint16_t(__fastcall*)(void*) noexcept;
-using PlayerSkillPositionInputFn = std::int32_t(__fastcall*)(
-    void*, void*, std::int32_t, std::int32_t, std::int32_t, void*) noexcept;
-using PlayerSkillUnitInputFn = std::int32_t(__fastcall*)(
-    void*, void*, std::int32_t, std::int32_t, void*, std::int32_t,
-    std::int32_t) noexcept;
 
 const D2RL::PluginContext* Context{};
 std::uint8_t* Base{};
@@ -308,8 +320,6 @@ EventFunctionFn OriginalEvent14{};
 EventFunctionFn OriginalEvent19{};
 EventFunctionFn OriginalEvent20{};
 EventFunctionFn OriginalEvent21{};
-PlayerSkillPositionInputFn OriginalPlayerSkillPositionInput{};
-PlayerSkillUnitInputFn OriginalPlayerSkillUnitInput{};
 
 ApplyDamageBonusesFn ApplyDamageBonuses{};
 ApplyDamageEventFn ApplyDamageEvent{};
@@ -337,6 +347,7 @@ GetPathCoordinateFn GetPathY{};
 std::atomic<bool> Operational{};
 std::atomic<bool> AnyMutationInstalled{};
 std::atomic<std::uint64_t> Captures{};
+std::atomic<std::uint64_t> PreparedCaptures{};
 std::atomic<std::uint64_t> Bursts{};
 std::atomic<std::uint64_t> SecondaryHits{};
 std::atomic<std::uint64_t> RejectedHits{};
@@ -345,21 +356,10 @@ std::atomic<std::uint64_t> DroppedSidecars{};
 std::atomic<const BKVCombatInterop::ApiV1*> BKVCombatApi{};
 std::atomic<bool> BKVCombatIncompatibleLogged{};
 
-struct RecentSkillInput {
-    void* game{};
-    UnitIdentity attacker{};
-    UnitIdentity target{};
-    std::int32_t skillId{};
-    std::uint64_t observedAtMs{};
-    bool hasTarget{};
-};
-
-std::mutex RecentSkillInputsMutex;
-std::vector<RecentSkillInput> RecentSkillInputs;
-
 void* RelayPage{};
 constexpr std::size_t RelayStride = 16;
-constexpr std::size_t RelayCount = 8;
+constexpr std::size_t PreparedDamageRelaySlot = 3 + SourceRollCalls.size();
+constexpr std::size_t RelayCount = PreparedDamageRelaySlot + 1;
 constexpr std::size_t RelayBytes = RelayStride * RelayCount;
 
 template <typename Fn>
@@ -450,6 +450,9 @@ struct CaptureMetadata {
     std::int32_t splashPercent{};
     bool gateRequired{};
     bool gateSatisfied{};
+    // Prepared skill packets already contain their native critical decision.
+    // Ordinary pre-critical captures retain independent secondary rolls.
+    bool rerollCritical{true};
 };
 
 struct FillFrame {
@@ -564,79 +567,6 @@ auto SkillIdFromActualHit(void* attacker) noexcept -> std::int32_t {
         Read<std::int16_t>(record, SkillsIdOffset));
 }
 
-auto SkillIdFromActiveInput(void* activeSkill) noexcept -> std::int32_t {
-    if (!activeSkill) return -1;
-    const auto* skill = Read<void*>(activeSkill, SkillRecordOffset);
-    if (!skill) return -1;
-    return static_cast<std::int32_t>(Read<std::uint16_t>(skill, SkillsIdOffset));
-}
-
-void RememberSkillInput(
-        void* game,
-        void* attacker,
-        std::int32_t skillId,
-        UnitIdentity target,
-        bool hasTarget) noexcept {
-    if (!game || !attacker || Identity(attacker).type != UnitPlayer) return;
-    try {
-        const auto attackerId = Identity(attacker);
-        const auto now = static_cast<std::uint64_t>(GetTickCount64());
-        std::scoped_lock lock(RecentSkillInputsMutex);
-        std::erase_if(RecentSkillInputs, [game, attackerId](const auto& entry) {
-            return entry.game == game && entry.attacker == attackerId;
-        });
-        if (RecentSkillInputs.size() >= MaximumRecentSkillInputs) {
-            RecentSkillInputs.erase(RecentSkillInputs.begin());
-        }
-        RecentSkillInputs.push_back({
-            .game = game,
-            .attacker = attackerId,
-            .target = target,
-            .skillId = skillId < 0 ? NormalAttackSkillId : skillId,
-            .observedAtMs = now,
-            .hasTarget = hasTarget,
-        });
-    } catch (...) {
-        // Native skill lookup remains available if the input cannot be recorded.
-    }
-}
-
-auto RecentSkillIdForHit(
-        void* game, UnitIdentity attacker, UnitIdentity primary)
-        noexcept -> std::optional<std::int32_t> {
-    const auto now = static_cast<std::uint64_t>(GetTickCount64());
-    try {
-        std::scoped_lock lock(RecentSkillInputsMutex);
-        std::erase_if(RecentSkillInputs, [now](const auto& entry) {
-            return now < entry.observedAtMs
-                || now - entry.observedAtMs > RecentSkillInputLifetimeMs;
-        });
-        for (auto entry = RecentSkillInputs.rbegin();
-                entry != RecentSkillInputs.rend(); ++entry) {
-            if (entry->game != game || entry->attacker != attacker
-                    || (entry->hasTarget && entry->target != primary)) {
-                continue;
-            }
-            return entry->skillId;
-        }
-    } catch (...) {
-    }
-    return std::nullopt;
-}
-
-auto ResolveSkillIdFromActualHit(
-        void* game, void* attacker, void* primary) noexcept -> std::int32_t {
-    const auto nativeSkillId = SkillIdFromActualHit(attacker);
-    if (nativeSkillId != NormalAttackSkillId) {
-        return nativeSkillId;
-    }
-    if (const auto inputSkillId = RecentSkillIdForHit(
-            game, Identity(attacker), Identity(primary))) {
-        return *inputSkillId;
-    }
-    return nativeSkillId;
-}
-
 auto IsExceptionalOrEliteWeapon(void* weapon) noexcept -> bool {
     if (!weapon || !GetDataContextFromUnit || !GetItemsRecord) {
         return false;
@@ -649,7 +579,6 @@ auto IsExceptionalOrEliteWeapon(void* weapon) noexcept -> bool {
 }
 
 auto BuildMetadata(
-        void* game,
         void* attacker,
         void* primary,
         std::int32_t damageMode)
@@ -658,7 +587,7 @@ auto BuildMetadata(
             || Identity(primary).type != UnitMonster) {
         return {};
     }
-    const auto skillId = ResolveSkillIdFromActualHit(game, attacker, primary);
+    const auto skillId = SkillIdFromActualHit(attacker);
     if (!IsSkillEnabled(ActiveConfig, skillId)) return {};
 
     auto metadata = std::make_unique<CaptureMetadata>();
@@ -787,6 +716,53 @@ auto TakePendingCapture(
         return result;
     }
     return {};
+}
+
+bool CapturePreparedMeleeDamage(
+        void* game, void* attacker, void* defender, void* damage) {
+    if (!Operational.load(std::memory_order_acquire) || SecondaryDepth != 0
+            || !game || !attacker || !defender || !damage
+            || Identity(attacker).type != UnitPlayer
+            || Identity(defender).type != UnitMonster) return false;
+    const auto flags = Read<std::uint16_t>(damage, DamageResultFlagsOffset);
+    if ((flags & ResultSuccess) == 0 || (flags & ResultAvoidanceMask) != 0) return false;
+    const auto attackerId = Identity(attacker);
+    const auto defenderId = Identity(defender);
+    // Prefer a normalized capture from the existing path. Never create a
+    // second burst or replace its independent critical/conversion handling.
+    if (std::any_of(PendingCaptures.begin(), PendingCaptures.end(),
+            [=](const auto& pending) {
+                return pending.gameToken == game && pending.sourceDamage == damage
+                    && pending.metadata.attacker == attackerId
+                    && pending.metadata.primary == defenderId;
+            })) return false;
+    auto metadata = BuildMetadata(attacker, defender, 0);
+    if (!metadata) return false;
+    const auto* policy = FindSkillOverride(ActiveConfig, metadata->skillId);
+    if ((policy && policy->weaponSourceOnly)
+            || (!ActiveConfig.enablePhysicalConversion
+                && Read<std::uint8_t>(damage, DamageConversionTypeOffset) != 0)
+            || Read<std::uint64_t>(damage, DamagePoisonVectorCountOffset) > MaximumPoisonEntries) {
+        return false;
+    }
+    auto copy = OwnedDamage::Copy(damage);
+    if (!copy) return false;
+    // This seam follows all skill-side offensive preparation, including
+    // Hunger's reduction and shield/kick damage. Conversion has already run
+    // when required by the native queue; copying must not apply it again.
+    Write(copy->Get(), DamageConversionTypeOffset, std::uint8_t{});
+    Write(copy->Get(), DamageConversionPercentOffset, std::int32_t{});
+    metadata->rerollCritical = false;
+    FillFrame prepared{
+        .game = game,
+        .attacker = attacker,
+        .defender = defender,
+        .damage = damage,
+        .normalizedDamage = std::move(copy),
+    };
+    PushPendingCapture(prepared, std::move(metadata));
+    PreparedCaptures.fetch_add(1, std::memory_order_relaxed);
+    return true;
 }
 
 bool CombatNodeMatches(
@@ -1108,12 +1084,16 @@ void ResolveCriticalForTarget(
     RollCriticalForTarget(attacker, damage, damageMode);
 }
 
-void PrepareSyntheticRecord(void* target, void* damage) noexcept {
+void PrepareSyntheticRecord(void* target, void* damage,
+        bool preserveCriticalResult = false) noexcept {
     Write(damage, DamageHitFlagsOffset, SyntheticHitFlags);
-    // The synthetic target shares only the successful-hit decision.  Do not
+    // Prepared packets also retain their completed critical decision. Do not
     // inherit primary knockback, block/dodge/avoid/evade, weapon-block, event
     // suppression, lethal, or any other target-specific result bit.
     auto flags = ResultSuccess;
+    if (preserveCriticalResult) {
+        flags |= Read<std::uint16_t>(damage, DamageResultFlagsOffset) & CriticalDeadlyResultFlag;
+    }
     if (!CheckState(target, UninterruptibleStateId)) flags |= ResultGetHit;
     Write(damage, DamageResultFlagsOffset, flags);
     Write(damage, DamageColdLengthOffset, std::int32_t{});
@@ -1237,17 +1217,15 @@ bool ApplySplashToTarget(
     }
     auto damage = OwnedDamage::Copy(baseDamage.Get());
     if (!damage) return false;
-    PrepareSyntheticRecord(target, damage->Get());
+    PrepareSyntheticRecord(target, damage->Get(), !metadata.rerollCritical);
     if (!ScaleOffensivePacket(damage->Get(), metadata.splashPercent)) {
         RejectedTargets.fetch_add(1, std::memory_order_relaxed);
         return false;
     }
-    ResolveCriticalForTarget(
-        game,
-        attacker,
-        target,
-        damage->Get(),
-        metadata.damageMode);
+    if (metadata.rerollCritical) {
+        ResolveCriticalForTarget(
+            game, attacker, target, damage->Get(), metadata.damageMode);
+    }
     if (!ApplySecondaryConversion(attacker, damage->Get())) {
         RejectedTargets.fetch_add(1, std::memory_order_relaxed);
         return false;
@@ -1317,50 +1295,6 @@ void TriggerSplash(PrimaryFrame& frame) noexcept {
     }
 }
 
-std::int32_t __fastcall HookPlayerSkillPositionInput(
-        void* game,
-        void* unit,
-        std::int32_t x,
-        std::int32_t y,
-        std::int32_t argument,
-        void* activeSkill) noexcept {
-    if (!Operational.load(std::memory_order_acquire)) {
-        return OriginalPlayerSkillPositionInput(
-            game, unit, x, y, argument, activeSkill);
-    }
-    RememberSkillInput(
-        game, unit, SkillIdFromActiveInput(activeSkill), {}, false);
-    return OriginalPlayerSkillPositionInput(
-        game, unit, x, y, argument, activeSkill);
-}
-
-std::int32_t __fastcall HookPlayerSkillUnitInput(
-        void* game,
-        void* unit,
-        std::int32_t targetType,
-        std::int32_t targetGuid,
-        void* activeSkill,
-        std::int32_t argument6,
-        std::int32_t argument7) noexcept {
-    if (!Operational.load(std::memory_order_acquire)) {
-        return OriginalPlayerSkillUnitInput(
-            game, unit, targetType, targetGuid, activeSkill,
-            argument6, argument7);
-    }
-    RememberSkillInput(
-        game,
-        unit,
-        SkillIdFromActiveInput(activeSkill),
-        {
-            .type = targetType,
-            .guid = static_cast<std::uint32_t>(targetGuid),
-        },
-        true);
-    return OriginalPlayerSkillUnitInput(
-        game, unit, targetType, targetGuid, activeSkill,
-        argument6, argument7);
-}
-
 void __fastcall HookFill(
         void* game,
         void* attacker,
@@ -1382,7 +1316,7 @@ void __fastcall HookFill(
 
     std::unique_ptr<CaptureMetadata> metadata;
     try {
-        metadata = BuildMetadata(game, attacker, defender, mode);
+        metadata = BuildMetadata(attacker, defender, mode);
     } catch (...) {
         OriginalFill(game, attacker, defender, damage, mode, sourceDamage);
         return;
@@ -1520,6 +1454,21 @@ std::int32_t __fastcall HookPreEvent3(
     // This site is five NOPs in the qualified 1.4.1 profile. Capture only;
     // replaying the old event call would restore duplicate item effects.
     return 0;
+}
+
+void __fastcall HookQueuedMeleeBeforeDefense(
+        void* game, void* attacker, void* defender, void* damage) noexcept {
+    const auto returnRva = reinterpret_cast<std::uintptr_t>(_ReturnAddress())
+        - reinterpret_cast<std::uintptr_t>(Base);
+    if (returnRva == QueuedMeleeBeforeDefenseRva + 5) {
+        try {
+            CapturePreparedMeleeDamage(game, attacker, defender, damage);
+        } catch (...) {
+            RejectedHits.fetch_add(1, std::memory_order_relaxed);
+        }
+    }
+    // Always perform the original primary-target calculation exactly once.
+    CalculateTotalDamage(game, attacker, defender, damage);
 }
 
 void __fastcall HookAllocate(
@@ -1765,12 +1714,11 @@ bool ValidateExtensionSites() noexcept {
 
 bool ValidateOwnedSites() noexcept {
     return CheckBytes(FillDamageValuesRva, FillExpected, "FillDamageValues")
-        && CheckBytes(PlayerSkillPositionInputRva,
-            PlayerSkillPositionInputExpected, "player position-skill input")
-        && CheckBytes(PlayerSkillUnitInputRva,
-            PlayerSkillUnitInputExpected, "player unit-skill input")
-        && CheckBytes(ActiveSkillLayoutWitnessRva,
-            ActiveSkillLayoutWitnessExpected, "active-skill record layout")
+        && CheckBytes(GetUsedSkillRva, GetUsedSkillExpected, "executing-skill getter")
+        && CheckBytes(UsedSkillListAccessorRva, UsedSkillListAccessorExpected,
+            "executing-skill list slot")
+        && CheckBytes(SkillIdLayoutWitnessRva, SkillIdLayoutWitnessExpected,
+            "executing-skill record layout")
         && CheckBytes(
             DirectMeleeFillContextRva,
             DirectMeleeFillContextExpected,
@@ -1786,6 +1734,8 @@ bool ValidateOwnedSites() noexcept {
         && CheckBytes(EventFunc21Rva, Event21Expected, "EventFunc21")
         && CheckBytes(PreCriticalCallRva, PreCriticalContextExpected, "pre-critical call")
         && CheckBytes(PreEvent3CallRva - 0x15, PreEvent3ContextExpected, "pre-Event3 call context")
+        && CheckBytes(QueuedMeleeContextRva, QueuedMeleeContextExpected,
+            "queued melee pre-defense capture context")
         && ValidateExtensionSites();
 }
 
@@ -1833,7 +1783,9 @@ bool CreateRelays() noexcept {
                 relays + RelayStride,
                 reinterpret_cast<const void*>(&HookPreEvent3))
             || !WriteAbsoluteJumpRelay(relays + 2 * RelayStride,
-                reinterpret_cast<const void*>(&MeleeSplashPreConversionRelay))) {
+                reinterpret_cast<const void*>(&MeleeSplashPreConversionRelay))
+            || !WriteAbsoluteJumpRelay(relays + PreparedDamageRelaySlot * RelayStride,
+                reinterpret_cast<const void*>(&HookQueuedMeleeBeforeDefense))) {
         VirtualFree(RelayPage, 0, MEM_RELEASE);
         RelayPage = nullptr;
         return false;
@@ -1938,13 +1890,7 @@ bool InstallHooks() noexcept {
         && InstallInline(EventFunc14Rva, Event14Expected, HookEvent14, &OriginalEvent14)
         && InstallInline(EventFunc19Rva, Event19Expected, HookEvent19, &OriginalEvent19)
         && InstallInline(EventFunc20Rva, Event20Expected, HookEvent20, &OriginalEvent20)
-        && InstallInline(EventFunc21Rva, Event21Expected, HookEvent21, &OriginalEvent21)
-        && InstallInline(PlayerSkillPositionInputRva,
-            PlayerSkillPositionInputExpected, HookPlayerSkillPositionInput,
-            &OriginalPlayerSkillPositionInput)
-        && InstallInline(PlayerSkillUnitInputRva,
-            PlayerSkillUnitInputExpected, HookPlayerSkillUnitInput,
-            &OriginalPlayerSkillUnitInput);
+        && InstallInline(EventFunc21Rva, Event21Expected, HookEvent21, &OriginalEvent21);
     if (!inlineInstalled) return false;
 
     auto* const relays = static_cast<std::uint8_t*>(RelayPage);
@@ -1981,6 +1927,10 @@ bool InstallHooks() noexcept {
                     relays + (3 + index) * RelayStride, 5)) return false;
         }
     }
+    if (!PatchCallToRelay(QueuedMeleeBeforeDefenseRva,
+            QueuedMeleeBeforeDefenseExpected.data(),
+            static_cast<std::uint32_t>(QueuedMeleeBeforeDefenseExpected.size()),
+            relays + PreparedDamageRelaySlot * RelayStride, 5)) return false;
     return true;
 }
 
@@ -2168,9 +2118,9 @@ auto Status(
         std::snprintf(
             message,
             sizeof(message),
-        "Melee Splash 1.4.2: enabled=%s operational=%s partial=%s config=%s "
+        "Melee Splash " MELEE_SPLASH_VERSION_STRING ": enabled=%s operational=%s partial=%s config=%s "
             "verifiedStatIds(Classic/LoD/RotW)=%d/%d/%d "
-            "captures=%llu bursts=%llu secondaryHits=%llu rejectedHits=%llu "
+            "captures=%llu preparedCaptures=%llu bursts=%llu secondaryHits=%llu rejectedHits=%llu "
             "rejectedTargets=%llu droppedSidecars=%llu.",
             ActiveConfig.enabled ? "true" : "false",
             Operational.load(std::memory_order_acquire) ? "true" : "false",
@@ -2179,6 +2129,7 @@ auto Status(
             path.c_str(),
             VerifiedMeleeSplashStatId(0), VerifiedMeleeSplashStatId(1), VerifiedMeleeSplashStatId(2),
             static_cast<unsigned long long>(Captures.load(std::memory_order_relaxed)),
+            static_cast<unsigned long long>(PreparedCaptures.load(std::memory_order_relaxed)),
             static_cast<unsigned long long>(Bursts.load(std::memory_order_relaxed)),
             static_cast<unsigned long long>(SecondaryHits.load(std::memory_order_relaxed)),
             static_cast<unsigned long long>(RejectedHits.load(std::memory_order_relaxed)),
@@ -2187,7 +2138,7 @@ auto Status(
         command->plugin->WriteConsoleMessage(message);
     } catch (...) {
         command->plugin->WriteConsoleMessage(
-            "Melee Splash 1.4.2: status unavailable (allocation failure).");
+            "Melee Splash " MELEE_SPLASH_VERSION_STRING ": status unavailable (allocation failure).");
     }
     return D2RL::ConsoleCommandResult::Handled;
 }
@@ -2197,6 +2148,7 @@ void ResetState() noexcept {
     Operational.store(false, std::memory_order_release);
     AnyMutationInstalled.store(false, std::memory_order_release);
     Captures.store(0, std::memory_order_relaxed);
+    PreparedCaptures.store(0, std::memory_order_relaxed);
     Bursts.store(0, std::memory_order_relaxed);
     SecondaryHits.store(0, std::memory_order_relaxed);
     RejectedHits.store(0, std::memory_order_relaxed);
@@ -2205,11 +2157,6 @@ void ResetState() noexcept {
     try {
         std::scoped_lock lock(SidecarMutex);
         Sidecars.clear();
-    } catch (...) {
-    }
-    try {
-        std::scoped_lock lock(RecentSkillInputsMutex);
-        RecentSkillInputs.clear();
     } catch (...) {
     }
 }
@@ -2228,7 +2175,7 @@ constexpr D2RL::PluginInfo Info{
     .abiVersion = D2RL_PLUGIN_ABI_VERSION,
     .id = "d2rl-melee-splash",
     .name = "Melee Splash",
-    .version = "1.4.5",
+    .version = MELEE_SPLASH_VERSION_STRING,
     .author = "MadMike",
     .description = "Adds configurable melee splash damage to nearby monsters.",
     .flags = D2RL::PluginFlags::Server
@@ -2263,7 +2210,7 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(
     }
     if (!ActiveConfig.enabled) {
         Context->LogInfo(
-            "Melee Splash 1.4.2 loaded disabled; no hooks installed.");
+            "Melee Splash " MELEE_SPLASH_VERSION_STRING " loaded disabled; no hooks installed.");
         if (!Context->RegisterConsoleCommand(
                 "melee-splash", Status, "Show Melee Splash status.")) {
             Context->LogWarn(
@@ -2310,13 +2257,13 @@ D2RL_PLUGIN_EXPORT auto D2RLoaderLoadPlugin(
         std::snprintf(
             message,
             sizeof(message),
-            "Melee Splash 1.4.2 by MadMike active; item splash=%s config=%s.",
+            "Melee Splash " MELEE_SPLASH_VERSION_STRING " by MadMike active; item splash=%s config=%s.",
             watchingTables ? "awaiting loaded tables" : "disabled",
             path.c_str());
         Context->LogInfo(message);
     } catch (...) {
         Context->LogInfo(
-            "Melee Splash 1.4.2 by MadMike active; config path unavailable.");
+            "Melee Splash " MELEE_SPLASH_VERSION_STRING " by MadMike active; config path unavailable.");
     }
     return true;
 }

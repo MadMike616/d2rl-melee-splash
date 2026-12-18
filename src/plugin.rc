@@ -1,6 +1,7 @@
 #include <D2RLPlugin/resource.h>
 #include <D2RLPlugin/version.h>
 #include "install_resource_ids.h"
+#include "melee_splash_version.h"
 
 D2RL_PLUGIN_MANIFEST_RESOURCE_ID RCDATA { D2RL_PLUGIN_RESOURCE_DWORD(D2RL_PLUGIN_ABI_VERSION) }
 IDR_MELEESPLASH_ITEMSTATCOST RCDATA "assets/install/itemstatcost-melee-splash.tsv"
@@ -10,8 +11,8 @@ IDR_MELEESPLASH_ITEM_MODIFIER_STRING RCDATA "assets/install/item-modifier-melee-
 IDR_MELEESPLASH_AFFIX_NAME_STRING RCDATA "assets/install/item-nameaffix-splashing.json"
 
 1 VERSIONINFO
-FILEVERSION 1,4,5,0
-PRODUCTVERSION 1,4,5,0
+FILEVERSION MELEE_SPLASH_VERSION_RESOURCE
+PRODUCTVERSION MELEE_SPLASH_VERSION_RESOURCE
 BEGIN
   BLOCK "StringFileInfo"
   BEGIN
@@ -20,11 +21,11 @@ BEGIN
       VALUE "CompanyName", "MadMike"
       VALUE "Author", "MadMike"
       VALUE "FileDescription", "Melee splash damage for D2RLoader"
-      VALUE "FileVersion", "1.4.5"
+      VALUE "FileVersion", MELEE_SPLASH_VERSION_STRING
       VALUE "InternalName", "d2rl-melee-splash"
       VALUE "OriginalFilename", "d2rl-melee-splash.dll"
       VALUE "ProductName", "Melee Splash"
-      VALUE "ProductVersion", "1.4.5"
+      VALUE "ProductVersion", MELEE_SPLASH_VERSION_STRING
     END
   END
   BLOCK "VarFileInfo"

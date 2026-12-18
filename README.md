@@ -1,6 +1,6 @@
 # D2R Melee Splash
 
-Current release: **1.4.5**. Windows x64; **D2RLoader 1.4.1-beta / Plugin ABI 5**. Built with PluginSDK 0.5.0, pinned to `8d6bf3633554800f0f870d9ae84fc1935ce223a3`. Existing native byte/layout validation remains enabled.
+Current release: **1.4.8**. Windows x64; **D2RLoader 1.4.1-beta / Plugin ABI 5**. Built with PluginSDK 0.5.0, pinned to `8d6bf3633554800f0f870d9ae84fc1935ce223a3`. Existing native byte/layout validation remains enabled.
 
 D2RLoader plugin that adds configurable melee splash damage to Diablo II: Resurrected. The `meleesplash` item stat is additive: values on charms and equipped items sum together, up to a total of 1000%.
 
@@ -11,6 +11,7 @@ D2RLoader plugin that adds configurable melee splash damage to Diablo II: Resurr
 - The plugin disables the game's legacy splash callback and uses a 0% base value, so the `meleesplash` item stat controls the total.
 - The default radius is configurable separately for normal weapons and exceptional/elite weapons; individual skills can override it in the plugin TOML.
 - Skill-specific splash percentages can be configured in the plugin TOML with `all`, `additive`, or `whitelist` mode.
+- Prepared skill damage is captured before target defenses, including skills that calculate physical, shield or kick damage outside the ordinary attack path. Prepared packets retain native critical damage and elemental conversions; ordinary captures retain independent secondary critical rolls.
 - The plugin supports normal attacks and eligible melee skills. Unsupported executable layouts fail closed without installing hooks.
 
 ## Install
@@ -19,7 +20,7 @@ Download the DLL from [GitHub Releases](https://github.com/MadMike616/d2rl-melee
 The install steps below apply to v1.4.0 and later.
 
 You need D2RLoader with Plugin ABI 5 support and an unpacked, writable mod.
-Melee Splash v1.3.9 was tested with D2R 3.4.95032 and D2RLoader 1.4.1-beta.
+The native compatibility profile is D2R 3.4.95032 with D2RLoader 1.4.1-beta.
 In the standard layout, the mod's loose data is under
 `mods/<ModName>/<ModName>.mpq/data/`, where `<ModName>.mpq` is a directory.
 
@@ -72,9 +73,9 @@ To upgrade, close the game, replace the DLL, and start D2RLoader with the
 same mod. The plugin recognizes existing or manually staged splash data
 and keeps its IDs, custom rows, strings, and TOML settings. A restart is
 only required if the installer reports that it changed the mod files.
-The old `[installation]` TOML section is optional; the mod data itself
-determines whether installation is needed. On each data table load the
-DLL verifies `item_melee_splash` by name in the compiled tables for
+A completion token in `[installation]` skips completed setup on later
+launches. If mod files are replaced after setup, set `complete = false`
+to recheck and repair the installation. On each data table load the DLL verifies `item_melee_splash` by name in the compiled tables for
 Classic, LoD, and Reign of the Warlock. If it cannot verify the stat for
 the character's game mode, item splash is disabled for that mode.
 Fixed skill values can still apply.
@@ -101,7 +102,7 @@ exceptional_elite_weapon_radius_tiles = 5
 Whirlwind = 100
 Bash = 100
 "Left Hand Swing" = 50 # Quote names that contain spaces
-151 = 100 # Numeric Skills.txt *Id is still accepted
+# 151 = 100 # Numeric alternative to Whirlwind above; use one key per skill
 
 [melee_splash.skill_radius_tiles]
 Whirlwind = 8 # This skill uses an 8-tile radius with either weapon tier
@@ -116,6 +117,8 @@ In `all` mode, eligible melee skills use the summed item `meleesplash` stat unle
 
 `normal_weapon_radius_tiles` and `exceptional_elite_weapon_radius_tiles` set the default radius by weapon tier (defaults: 4 and 5 tiles). A skill listed under `[melee_splash.skill_radius_tiles]` uses that radius instead of either weapon-tier default. Radius values can be 0–32767 tiles. Radius entries only change the radius: they do not enable a skill or add it to the whitelist. To whitelist a skill, also add its fixed splash percentage under `[melee_splash.skills]`.
 
+Overrides follow the skill the game actually executes. If a skill request falls back to a normal attack (for example, because mana is insufficient), it uses the `Attack` row or the ordinary item total instead of the requested skill's percentage and radius. In `all` mode, set `Attack = 0` in `[melee_splash.skills]` to disable normal-attack splash explicitly. Successful skills remain eligible after spending their last mana.
+
 The plugin reads these settings when it loads. Restart D2RLoader after editing the TOML file.
 
 The first-run TOML uses `skill_mode = "all"` by default. It includes commented Whirlwind and Bash examples under `[melee_splash.skills]` for trying any of the three modes, plus commented 8-tile per-skill radius examples.
@@ -125,14 +128,22 @@ The first-run TOML uses `skill_mode = "all"` by default. It includes commented W
 The `melee-splash` status command reports counters, hook state, and
 verified stat IDs. The plugin log records setup results, startup status,
 and compatibility warnings.
+Startup and status messages use the same version definition as the loader
+metadata and Windows file/product versions. The `preparedCaptures` counter reports
+hits captured through the prepared skill path; `secondaryHits` counts actual
+splash targets. Comparing these counters before and after a skill is more
+reliable than judging native area effects visually.
 
 ## Build
 
-Use D2RLoader PluginSDK 0.5.0 / Plugin ABI 5, Windows x64, and an x64 Visual Studio Developer Command Prompt. Run `build-plugin.cmd <path-to-PluginSDK-SDK-0.5.0>` from the repository; it builds with MSVC Release optimization (`/O2 /Ob2 /DNDEBUG`), the static release runtime (`/MT`), and linker optimizations, without debug information. Pass an optional output directory after the SDK path; otherwise build output goes under the system temporary directory. The SDK is available from the [official PluginSDK repository](https://github.com/D2RLoader/PluginSDK).
+See [BUILD.md](BUILD.md) for the pinned SDK, prerequisites and complete CMake
+Release configure/build/test/package commands. The maintained Windows x64
+preset uses Ninja, MSVC C++20, Release optimization and the static Release
+runtime. Build, dependency and generated output stay outside the source tree.
 
 ## Third-party source
 
-The native damage-packet capture and secondary-hit implementation adapts RuffnecKk's `MeleeSplash` source, with explicit permission from the original coder. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution. The expected-byte signatures for skill input hooks were verified against RuffDood's D2RLoader Suite; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+The native damage-packet capture and secondary-hit implementation adapts RuffnecKk's `MeleeSplash` source, with explicit permission from the original coder. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution. Earlier skill-input signatures and the retained read-only table witnesses were verified against RuffDood's D2RLoader Suite; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
 
 
 ## Installation completion
@@ -144,9 +155,13 @@ An existing legacy completion marker is validated and upgraded once. The token a
 To rerun setup intentionally, close the game and set `complete = false` in the relevant token section (`[installation]` by default).
 
 
-## Testing update 1.4.3
+## Validation
 
-Uses collection-local membership hints to avoid most repeated target-list scans, retaining exact collision checks and target order. Built with the documented SDK 0.5.0 / Plugin ABI 5 interface. Native hook targets and expected-byte witnesses are unchanged. In-game verification is pending.
+Twelve standalone test groups exercise the production capture and secondary-hit
+code, including the verified native executing-skill getter against fake skill
+lists, prepared damage, criticals, conversions, defenses and rejected requests.
+The out-of-mana fallback fix was also confirmed in-game. See
+[HOOK_INVENTORY.md](HOOK_INVENTORY.md) for native compatibility and audit scope.
 
 ## Optional redistribution credit
 
