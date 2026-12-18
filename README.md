@@ -143,7 +143,7 @@ runtime. Build, dependency and generated output stay outside the source tree.
 
 ## Third-party source
 
-The native damage-packet capture and secondary-hit implementation adapts RuffnecKk's `MeleeSplash` source, with explicit permission from the original coder. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for attribution. Earlier skill-input signatures and the retained read-only table witnesses were verified against RuffDood's D2RLoader Suite; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+The native damage-packet capture and secondary-hit implementation adapts RuffnecKk's `MeleeSplash` source, with explicit permission from the original coder. Earlier skill-input signatures and the retained read-only table witnesses were verified against RuffDood's D2RLoader Suite. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for both attributions and the applicable license notice.
 
 
 ## Installation completion
@@ -166,3 +166,7 @@ The out-of-mana fallback fix was also confirmed in-game. See
 ## Optional redistribution credit
 
 If you redistribute this plugin or a modified version, credit to **MadMike** in your README or release description is appreciated. This credit is optional under the MIT License and is not an additional license condition. MIT's copyright and license notice requirements still apply.
+
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md) for release history.

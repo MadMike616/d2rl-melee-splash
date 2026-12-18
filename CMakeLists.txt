@@ -63,7 +63,7 @@ endif()
 install(TARGETS d2rl-melee-splash RUNTIME DESTINATION d2rloader/plugins
     LIBRARY DESTINATION d2rloader/plugins)
 install(FILES README.md BUILD.md CHANGELOG.md LICENSE HOOK_INVENTORY.md
-    THIRD_PARTY_NOTICES.md THIRD-PARTY-NOTICES.md SDK-0.5.0-LICENSE
+    THIRD_PARTY_NOTICES.md SDK-0.5.0-LICENSE
     DESTINATION d2rloader/plugins/d2rl-melee-splash)
 set(CPACK_GENERATOR ZIP)
 set(CPACK_PACKAGE_NAME d2rl-melee-splash)
@@ -72,7 +72,7 @@ set(CPACK_PACKAGE_FILE_NAME "d2rl-melee-splash-${PROJECT_VERSION}-windows-x64")
 set(CPACK_INCLUDE_TOPLEVEL_DIRECTORY OFF)
 set(CPACK_SOURCE_GENERATOR ZIP)
 set(CPACK_SOURCE_PACKAGE_FILE_NAME "d2rl-melee-splash-${PROJECT_VERSION}-source")
-set(CPACK_SOURCE_IGNORE_FILES "/[.]git/;/CMakeUserPresets[.]json$;")
+set(CPACK_SOURCE_IGNORE_FILES "/[.]git/;/CMakeUserPresets[.]json$;/HOOK_INVENTORY_TEMPLATE[.]md$;")
 include(CPack)
 # The runtime ZIP is mod-relative; the source ZIP has one versioned root.
 file(APPEND "${CPACK_SOURCE_OUTPUT_CONFIG_FILE}"

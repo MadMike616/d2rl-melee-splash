@@ -6,3 +6,6 @@
 *.obj
 *.pdb
 *.res
+
+# Maintainer template lives in the development workspace only.
+HOOK_INVENTORY_TEMPLATE.md
